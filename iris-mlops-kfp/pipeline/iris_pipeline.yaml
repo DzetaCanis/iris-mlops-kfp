@@ -1,0 +1,420 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: iris-prediction-pipeline-
+  annotations: {pipelines.kubeflow.org/kfp_sdk_version: 1.8.24, pipelines.kubeflow.org/pipeline_compilation_time: '2026-12-29T19:16:18.796426',
+    pipelines.kubeflow.org/pipeline_spec: '{"description": "\u0417\u0430\u0432\u0430\u043d\u0442\u0430\u0436\u0435\u043d\u043d\u044f
+      \u0434\u0430\u043d\u0438\u0445 Iris, \u043d\u0430\u0432\u0447\u0430\u043d\u043d\u044f
+      RandomForest \u0442\u0430 prediction \u0432\u0438\u0434\u0443 \u043a\u0432\u0456\u0442\u043a\u0438",
+      "inputs": [{"default": "https://www.kaggle.com/api/v1/datasets/download/saurabh00007/iriscsv",
+      "name": "url", "optional": true, "type": "String"}, {"default": "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/iris.csv",
+      "name": "fallback_url", "optional": true, "type": "String"}, {"default": "0.2",
+      "name": "test_size", "optional": true, "type": "Float"}, {"default": "[[5.1,
+      3.5, 1.4, 0.2], [6.2, 2.9, 4.3, 1.3], [7.7, 3.0, 6.1, 2.3]]", "name": "samples_json",
+      "optional": true, "type": "String"}], "name": "iris-prediction-pipeline"}'}
+  labels: {pipelines.kubeflow.org/kfp_sdk_version: 1.8.24}
+spec:
+  entrypoint: iris-prediction-pipeline
+  templates:
+  - name: download-and-merge-csv
+    container:
+      args: [--url, '{{inputs.parameters.url}}', --fallback-url, '{{inputs.parameters.fallback_url}}',
+        --output-csv, /tmp/outputs/output_csv/data]
+      command:
+      - sh
+      - -c
+      - (PIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install --quiet --no-warn-script-location
+        'pandas==2.2.2' || PIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install
+        --quiet --no-warn-script-location 'pandas==2.2.2' --user) && "$0" "$@"
+      - sh
+      - -ec
+      - |
+        program_path=$(mktemp)
+        printf "%s" "$0" > "$program_path"
+        python3 -u "$program_path" "$@"
+      - |
+        def _make_parent_dirs_and_return_path(file_path: str):
+            import os
+            os.makedirs(os.path.dirname(file_path), exist_ok=True)
+            return file_path
+
+        def download_and_merge_csv(url, fallback_url, output_csv):
+            import glob
+            import os
+            import urllib.request
+            import zipfile
+
+            import pandas as pd
+
+            extract_dir = "data"
+            os.makedirs(extract_dir, exist_ok=True)
+            try:
+                zip_path = "dataset.zip"
+                print(f"Downloading dataset from {url}")
+                urllib.request.urlretrieve(url, zip_path)
+                with zipfile.ZipFile(zip_path, "r") as z:
+                    z.extractall(extract_dir)
+                    print("Extracted files:", z.namelist())
+            except Exception as err:
+                print(f"Primary source failed ({err}). Using fallback: {fallback_url}")
+                urllib.request.urlretrieve(fallback_url, os.path.join(extract_dir, "iris.csv"))
+
+            csv_files = glob.glob(f"{extract_dir}/*.csv")
+            print("CSV files to merge:", csv_files)
+            df = pd.concat([pd.read_csv(csv_file) for csv_file in csv_files])
+            df.to_csv(output_csv, index=False)
+            print(f"Merged dataset: {df.shape[0]} rows, {df.shape[1]} columns")
+            print(df.head())
+
+        import argparse
+        _parser = argparse.ArgumentParser(prog='Download and merge csv', description='')
+        _parser.add_argument("--url", dest="url", type=str, required=True, default=argparse.SUPPRESS)
+        _parser.add_argument("--fallback-url", dest="fallback_url", type=str, required=True, default=argparse.SUPPRESS)
+        _parser.add_argument("--output-csv", dest="output_csv", type=_make_parent_dirs_and_return_path, required=True, default=argparse.SUPPRESS)
+        _parsed_args = vars(_parser.parse_args())
+
+        _outputs = download_and_merge_csv(**_parsed_args)
+      image: python:3.10-slim
+    inputs:
+      parameters:
+      - {name: fallback_url}
+      - {name: url}
+    outputs:
+      artifacts:
+      - {name: download-and-merge-csv-output_csv, path: /tmp/outputs/output_csv/data}
+    metadata:
+      annotations: {pipelines.kubeflow.org/task_display_name: 1. Download and merge
+          CSV, pipelines.kubeflow.org/component_spec: '{"implementation": {"container":
+          {"args": ["--url", {"inputValue": "url"}, "--fallback-url", {"inputValue":
+          "fallback_url"}, "--output-csv", {"outputPath": "output_csv"}], "command":
+          ["sh", "-c", "(PIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install --quiet
+          --no-warn-script-location ''pandas==2.2.2'' || PIP_DISABLE_PIP_VERSION_CHECK=1
+          python3 -m pip install --quiet --no-warn-script-location ''pandas==2.2.2''
+          --user) && \"$0\" \"$@\"", "sh", "-ec", "program_path=$(mktemp)\nprintf
+          \"%s\" \"$0\" > \"$program_path\"\npython3 -u \"$program_path\" \"$@\"\n",
+          "def _make_parent_dirs_and_return_path(file_path: str):\n    import os\n    os.makedirs(os.path.dirname(file_path),
+          exist_ok=True)\n    return file_path\n\ndef download_and_merge_csv(url,
+          fallback_url, output_csv):\n    import glob\n    import os\n    import urllib.request\n    import
+          zipfile\n\n    import pandas as pd\n\n    extract_dir = \"data\"\n    os.makedirs(extract_dir,
+          exist_ok=True)\n    try:\n        zip_path = \"dataset.zip\"\n        print(f\"Downloading
+          dataset from {url}\")\n        urllib.request.urlretrieve(url, zip_path)\n        with
+          zipfile.ZipFile(zip_path, \"r\") as z:\n            z.extractall(extract_dir)\n            print(\"Extracted
+          files:\", z.namelist())\n    except Exception as err:\n        print(f\"Primary
+          source failed ({err}). Using fallback: {fallback_url}\")\n        urllib.request.urlretrieve(fallback_url,
+          os.path.join(extract_dir, \"iris.csv\"))\n\n    csv_files = glob.glob(f\"{extract_dir}/*.csv\")\n    print(\"CSV
+          files to merge:\", csv_files)\n    df = pd.concat([pd.read_csv(csv_file)
+          for csv_file in csv_files])\n    df.to_csv(output_csv, index=False)\n    print(f\"Merged
+          dataset: {df.shape[0]} rows, {df.shape[1]} columns\")\n    print(df.head())\n\nimport
+          argparse\n_parser = argparse.ArgumentParser(prog=''Download and merge csv'',
+          description='''')\n_parser.add_argument(\"--url\", dest=\"url\", type=str,
+          required=True, default=argparse.SUPPRESS)\n_parser.add_argument(\"--fallback-url\",
+          dest=\"fallback_url\", type=str, required=True, default=argparse.SUPPRESS)\n_parser.add_argument(\"--output-csv\",
+          dest=\"output_csv\", type=_make_parent_dirs_and_return_path, required=True,
+          default=argparse.SUPPRESS)\n_parsed_args = vars(_parser.parse_args())\n\n_outputs
+          = download_and_merge_csv(**_parsed_args)\n"], "image": "python:3.10-slim"}},
+          "inputs": [{"name": "url", "type": "String"}, {"name": "fallback_url", "type":
+          "String"}], "name": "Download and merge csv", "outputs": [{"name": "output_csv",
+          "type": "CSV"}]}', pipelines.kubeflow.org/component_ref: '{}', pipelines.kubeflow.org/arguments.parameters: '{"fallback_url":
+          "{{inputs.parameters.fallback_url}}", "url": "{{inputs.parameters.url}}"}',
+        pipelines.kubeflow.org/max_cache_staleness: P0D}
+      labels:
+        pipelines.kubeflow.org/kfp_sdk_version: 1.8.24
+        pipelines.kubeflow.org/pipeline-sdk-type: kfp
+        pipelines.kubeflow.org/enable_caching: "true"
+  - name: iris-prediction-pipeline
+    inputs:
+      parameters:
+      - {name: fallback_url}
+      - {name: samples_json}
+      - {name: test_size}
+      - {name: url}
+    dag:
+      tasks:
+      - name: download-and-merge-csv
+        template: download-and-merge-csv
+        arguments:
+          parameters:
+          - {name: fallback_url, value: '{{inputs.parameters.fallback_url}}'}
+          - {name: url, value: '{{inputs.parameters.url}}'}
+      - name: predict
+        template: predict
+        dependencies: [train-model]
+        arguments:
+          parameters:
+          - {name: samples_json, value: '{{inputs.parameters.samples_json}}'}
+          artifacts:
+          - {name: train-model-model, from: '{{tasks.train-model.outputs.artifacts.train-model-model}}'}
+      - name: train-model
+        template: train-model
+        dependencies: [download-and-merge-csv]
+        arguments:
+          parameters:
+          - {name: test_size, value: '{{inputs.parameters.test_size}}'}
+          artifacts:
+          - {name: download-and-merge-csv-output_csv, from: '{{tasks.download-and-merge-csv.outputs.artifacts.download-and-merge-csv-output_csv}}'}
+  - name: predict
+    container:
+      args: [--model, /tmp/inputs/model/data, --samples-json, '{{inputs.parameters.samples_json}}',
+        --predictions, /tmp/outputs/predictions/data]
+      command:
+      - sh
+      - -c
+      - (PIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install --quiet --no-warn-script-location
+        'pandas==2.2.2' 'scikit-learn==1.5.1' 'joblib==1.4.2' || PIP_DISABLE_PIP_VERSION_CHECK=1
+        python3 -m pip install --quiet --no-warn-script-location 'pandas==2.2.2' 'scikit-learn==1.5.1'
+        'joblib==1.4.2' --user) && "$0" "$@"
+      - sh
+      - -ec
+      - |
+        program_path=$(mktemp)
+        printf "%s" "$0" > "$program_path"
+        python3 -u "$program_path" "$@"
+      - |
+        def _make_parent_dirs_and_return_path(file_path: str):
+            import os
+            os.makedirs(os.path.dirname(file_path), exist_ok=True)
+            return file_path
+
+        def predict(model, samples_json, predictions):
+            import json
+
+            import joblib
+            import pandas as pd
+
+            bundle = joblib.load(model)
+            clf, features = bundle["model"], bundle["features"]
+
+            samples = pd.DataFrame(json.loads(samples_json), columns=features)
+            samples["prediction"] = clf.predict(samples[features])
+            proba = clf.predict_proba(samples[features]).max(axis=1)
+            samples["confidence"] = proba.round(3)
+
+            print("Prediction results:")
+            print(samples.to_string(index=False))
+            samples.to_csv(predictions, index=False)
+
+        import argparse
+        _parser = argparse.ArgumentParser(prog='Predict', description='')
+        _parser.add_argument("--model", dest="model", type=str, required=True, default=argparse.SUPPRESS)
+        _parser.add_argument("--samples-json", dest="samples_json", type=str, required=True, default=argparse.SUPPRESS)
+        _parser.add_argument("--predictions", dest="predictions", type=_make_parent_dirs_and_return_path, required=True, default=argparse.SUPPRESS)
+        _parsed_args = vars(_parser.parse_args())
+
+        _outputs = predict(**_parsed_args)
+      image: python:3.10-slim
+    inputs:
+      parameters:
+      - {name: samples_json}
+      artifacts:
+      - {name: train-model-model, path: /tmp/inputs/model/data}
+    outputs:
+      artifacts:
+      - {name: predict-predictions, path: /tmp/outputs/predictions/data}
+    metadata:
+      annotations: {pipelines.kubeflow.org/task_display_name: 3. Predict, pipelines.kubeflow.org/component_spec: '{"implementation":
+          {"container": {"args": ["--model", {"inputPath": "model"}, "--samples-json",
+          {"inputValue": "samples_json"}, "--predictions", {"outputPath": "predictions"}],
+          "command": ["sh", "-c", "(PIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip
+          install --quiet --no-warn-script-location ''pandas==2.2.2'' ''scikit-learn==1.5.1''
+          ''joblib==1.4.2'' || PIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install
+          --quiet --no-warn-script-location ''pandas==2.2.2'' ''scikit-learn==1.5.1''
+          ''joblib==1.4.2'' --user) && \"$0\" \"$@\"", "sh", "-ec", "program_path=$(mktemp)\nprintf
+          \"%s\" \"$0\" > \"$program_path\"\npython3 -u \"$program_path\" \"$@\"\n",
+          "def _make_parent_dirs_and_return_path(file_path: str):\n    import os\n    os.makedirs(os.path.dirname(file_path),
+          exist_ok=True)\n    return file_path\n\ndef predict(model, samples_json,
+          predictions):\n    import json\n\n    import joblib\n    import pandas as
+          pd\n\n    bundle = joblib.load(model)\n    clf, features = bundle[\"model\"],
+          bundle[\"features\"]\n\n    samples = pd.DataFrame(json.loads(samples_json),
+          columns=features)\n    samples[\"prediction\"] = clf.predict(samples[features])\n    proba
+          = clf.predict_proba(samples[features]).max(axis=1)\n    samples[\"confidence\"]
+          = proba.round(3)\n\n    print(\"Prediction results:\")\n    print(samples.to_string(index=False))\n    samples.to_csv(predictions,
+          index=False)\n\nimport argparse\n_parser = argparse.ArgumentParser(prog=''Predict'',
+          description='''')\n_parser.add_argument(\"--model\", dest=\"model\", type=str,
+          required=True, default=argparse.SUPPRESS)\n_parser.add_argument(\"--samples-json\",
+          dest=\"samples_json\", type=str, required=True, default=argparse.SUPPRESS)\n_parser.add_argument(\"--predictions\",
+          dest=\"predictions\", type=_make_parent_dirs_and_return_path, required=True,
+          default=argparse.SUPPRESS)\n_parsed_args = vars(_parser.parse_args())\n\n_outputs
+          = predict(**_parsed_args)\n"], "image": "python:3.10-slim"}}, "inputs":
+          [{"name": "model", "type": "Model"}, {"name": "samples_json", "type": "String"}],
+          "name": "Predict", "outputs": [{"name": "predictions", "type": "CSV"}]}',
+        pipelines.kubeflow.org/component_ref: '{}', pipelines.kubeflow.org/arguments.parameters: '{"samples_json":
+          "{{inputs.parameters.samples_json}}"}', pipelines.kubeflow.org/max_cache_staleness: P0D}
+      labels:
+        pipelines.kubeflow.org/kfp_sdk_version: 1.8.24
+        pipelines.kubeflow.org/pipeline-sdk-type: kfp
+        pipelines.kubeflow.org/enable_caching: "true"
+  - name: train-model
+    container:
+      args: [--data, /tmp/inputs/data/data, --test-size, '{{inputs.parameters.test_size}}',
+        --model, /tmp/outputs/model/data, --mlpipeline-metrics, /tmp/outputs/mlpipeline_metrics/data,
+        '----output-paths', /tmp/outputs/accuracy/data]
+      command:
+      - sh
+      - -c
+      - (PIP_DISABLE_PIP_VERSION_CHECK=1 python3 -m pip install --quiet --no-warn-script-location
+        'pandas==2.2.2' 'scikit-learn==1.5.1' 'joblib==1.4.2' || PIP_DISABLE_PIP_VERSION_CHECK=1
+        python3 -m pip install --quiet --no-warn-script-location 'pandas==2.2.2' 'scikit-learn==1.5.1'
+        'joblib==1.4.2' --user) && "$0" "$@"
+      - sh
+      - -ec
+      - |
+        program_path=$(mktemp)
+        printf "%s" "$0" > "$program_path"
+        python3 -u "$program_path" "$@"
+      - |
+        def _make_parent_dirs_and_return_path(file_path: str):
+            import os
+            os.makedirs(os.path.dirname(file_path), exist_ok=True)
+            return file_path
+
+        def train_model(
+            data,
+            test_size,
+            model,
+            mlpipeline_metrics,
+        ):
+            import json
+            from collections import namedtuple
+
+            import joblib
+            import pandas as pd
+            from sklearn.ensemble import RandomForestClassifier
+            from sklearn.metrics import accuracy_score, classification_report
+            from sklearn.model_selection import train_test_split
+
+            df = pd.read_csv(data)
+            df = df.drop(columns=[c for c in df.columns if c.lower() == "id"])
+            target = df.columns[-1]
+            features = list(df.columns[:-1])
+            X, y = df[features], df[target]
+            print(f"Features: {features}; target: {target}")
+            print("Classes:", sorted(y.unique()))
+
+            X_train, X_test, y_train, y_test = train_test_split(
+                X, y, test_size=test_size, random_state=42, stratify=y
+            )
+            clf = RandomForestClassifier(n_estimators=100, random_state=42)
+            clf.fit(X_train, y_train)
+
+            y_pred = clf.predict(X_test)
+            accuracy = float(accuracy_score(y_test, y_pred))
+            print(f"Train size: {len(X_train)}, test size: {len(X_test)}")
+            print(f"Accuracy: {accuracy:.4f}")
+            print(classification_report(y_test, y_pred))
+
+            joblib.dump({"model": clf, "features": features}, model)
+
+            with open(mlpipeline_metrics, "w") as f:
+                json.dump({"metrics": [
+                    {"name": "accuracy-score", "numberValue": accuracy, "format": "PERCENTAGE"},
+                ]}, f)
+
+            return namedtuple("TrainOutputs", ["accuracy"])(accuracy)
+
+        def _serialize_float(float_value: float) -> str:
+            if isinstance(float_value, str):
+                return float_value
+            if not isinstance(float_value, (float, int)):
+                raise TypeError('Value "{}" has type "{}" instead of float.'.format(
+                    str(float_value), str(type(float_value))))
+            return str(float_value)
+
+        import argparse
+        _parser = argparse.ArgumentParser(prog='Train model', description='')
+        _parser.add_argument("--data", dest="data", type=str, required=True, default=argparse.SUPPRESS)
+        _parser.add_argument("--test-size", dest="test_size", type=float, required=True, default=argparse.SUPPRESS)
+        _parser.add_argument("--model", dest="model", type=_make_parent_dirs_and_return_path, required=True, default=argparse.SUPPRESS)
+        _parser.add_argument("--mlpipeline-metrics", dest="mlpipeline_metrics", type=_make_parent_dirs_and_return_path, required=True, default=argparse.SUPPRESS)
+        _parser.add_argument("----output-paths", dest="_output_paths", type=str, nargs=1)
+        _parsed_args = vars(_parser.parse_args())
+        _output_files = _parsed_args.pop("_output_paths", [])
+
+        _outputs = train_model(**_parsed_args)
+
+        _output_serializers = [
+            _serialize_float,
+
+        ]
+
+        import os
+        for idx, output_file in enumerate(_output_files):
+            try:
+                os.makedirs(os.path.dirname(output_file))
+            except OSError:
+                pass
+            with open(output_file, 'w') as f:
+                f.write(_output_serializers[idx](_outputs[idx]))
+      image: python:3.10-slim
+    inputs:
+      parameters:
+      - {name: test_size}
+      artifacts:
+      - {name: download-and-merge-csv-output_csv, path: /tmp/inputs/data/data}
+    outputs:
+      artifacts:
+      - {name: mlpipeline-metrics, path: /tmp/outputs/mlpipeline_metrics/data}
+      - {name: train-model-accuracy, path: /tmp/outputs/accuracy/data}
+      - {name: train-model-model, path: /tmp/outputs/model/data}
+    metadata:
+      annotations: {pipelines.kubeflow.org/task_display_name: 2. Train model, pipelines.kubeflow.org/component_spec: '{"implementation":
+          {"container": {"args": ["--data", {"inputPath": "data"}, "--test-size",
+          {"inputValue": "test_size"}, "--model", {"outputPath": "model"}, "--mlpipeline-metrics",
+          {"outputPath": "mlpipeline_metrics"}, "----output-paths", {"outputPath":
+          "accuracy"}], "command": ["sh", "-c", "(PIP_DISABLE_PIP_VERSION_CHECK=1
+          python3 -m pip install --quiet --no-warn-script-location ''pandas==2.2.2''
+          ''scikit-learn==1.5.1'' ''joblib==1.4.2'' || PIP_DISABLE_PIP_VERSION_CHECK=1
+          python3 -m pip install --quiet --no-warn-script-location ''pandas==2.2.2''
+          ''scikit-learn==1.5.1'' ''joblib==1.4.2'' --user) && \"$0\" \"$@\"", "sh",
+          "-ec", "program_path=$(mktemp)\nprintf \"%s\" \"$0\" > \"$program_path\"\npython3
+          -u \"$program_path\" \"$@\"\n", "def _make_parent_dirs_and_return_path(file_path:
+          str):\n    import os\n    os.makedirs(os.path.dirname(file_path), exist_ok=True)\n    return
+          file_path\n\ndef train_model(\n    data,\n    test_size,\n    model,\n    mlpipeline_metrics,\n):\n    import
+          json\n    from collections import namedtuple\n\n    import joblib\n    import
+          pandas as pd\n    from sklearn.ensemble import RandomForestClassifier\n    from
+          sklearn.metrics import accuracy_score, classification_report\n    from sklearn.model_selection
+          import train_test_split\n\n    df = pd.read_csv(data)\n    df = df.drop(columns=[c
+          for c in df.columns if c.lower() == \"id\"])\n    target = df.columns[-1]\n    features
+          = list(df.columns[:-1])\n    X, y = df[features], df[target]\n    print(f\"Features:
+          {features}; target: {target}\")\n    print(\"Classes:\", sorted(y.unique()))\n\n    X_train,
+          X_test, y_train, y_test = train_test_split(\n        X, y, test_size=test_size,
+          random_state=42, stratify=y\n    )\n    clf = RandomForestClassifier(n_estimators=100,
+          random_state=42)\n    clf.fit(X_train, y_train)\n\n    y_pred = clf.predict(X_test)\n    accuracy
+          = float(accuracy_score(y_test, y_pred))\n    print(f\"Train size: {len(X_train)},
+          test size: {len(X_test)}\")\n    print(f\"Accuracy: {accuracy:.4f}\")\n    print(classification_report(y_test,
+          y_pred))\n\n    joblib.dump({\"model\": clf, \"features\": features}, model)\n\n    with
+          open(mlpipeline_metrics, \"w\") as f:\n        json.dump({\"metrics\": [\n            {\"name\":
+          \"accuracy-score\", \"numberValue\": accuracy, \"format\": \"PERCENTAGE\"},\n        ]},
+          f)\n\n    return namedtuple(\"TrainOutputs\", [\"accuracy\"])(accuracy)\n\ndef
+          _serialize_float(float_value: float) -> str:\n    if isinstance(float_value,
+          str):\n        return float_value\n    if not isinstance(float_value, (float,
+          int)):\n        raise TypeError(''Value \"{}\" has type \"{}\" instead of
+          float.''.format(\n            str(float_value), str(type(float_value))))\n    return
+          str(float_value)\n\nimport argparse\n_parser = argparse.ArgumentParser(prog=''Train
+          model'', description='''')\n_parser.add_argument(\"--data\", dest=\"data\",
+          type=str, required=True, default=argparse.SUPPRESS)\n_parser.add_argument(\"--test-size\",
+          dest=\"test_size\", type=float, required=True, default=argparse.SUPPRESS)\n_parser.add_argument(\"--model\",
+          dest=\"model\", type=_make_parent_dirs_and_return_path, required=True, default=argparse.SUPPRESS)\n_parser.add_argument(\"--mlpipeline-metrics\",
+          dest=\"mlpipeline_metrics\", type=_make_parent_dirs_and_return_path, required=True,
+          default=argparse.SUPPRESS)\n_parser.add_argument(\"----output-paths\", dest=\"_output_paths\",
+          type=str, nargs=1)\n_parsed_args = vars(_parser.parse_args())\n_output_files
+          = _parsed_args.pop(\"_output_paths\", [])\n\n_outputs = train_model(**_parsed_args)\n\n_output_serializers
+          = [\n    _serialize_float,\n\n]\n\nimport os\nfor idx, output_file in enumerate(_output_files):\n    try:\n        os.makedirs(os.path.dirname(output_file))\n    except
+          OSError:\n        pass\n    with open(output_file, ''w'') as f:\n        f.write(_output_serializers[idx](_outputs[idx]))\n"],
+          "image": "python:3.10-slim"}}, "inputs": [{"name": "data", "type": "CSV"},
+          {"name": "test_size", "type": "Float"}], "name": "Train model", "outputs":
+          [{"name": "model", "type": "Model"}, {"name": "mlpipeline_metrics", "type":
+          "Metrics"}, {"name": "accuracy", "type": "Float"}]}', pipelines.kubeflow.org/component_ref: '{}',
+        pipelines.kubeflow.org/arguments.parameters: '{"test_size": "{{inputs.parameters.test_size}}"}',
+        pipelines.kubeflow.org/max_cache_staleness: P0D}
+      labels:
+        pipelines.kubeflow.org/kfp_sdk_version: 1.8.24
+        pipelines.kubeflow.org/pipeline-sdk-type: kfp
+        pipelines.kubeflow.org/enable_caching: "true"
+  arguments:
+    parameters:
+    - {name: url, value: 'https://www.kaggle.com/api/v1/datasets/download/saurabh00007/iriscsv'}
+    - {name: fallback_url, value: 'https://raw.githubusercontent.com/mwaskom/seaborn-data/master/iris.csv'}
+    - {name: test_size, value: '0.2'}
+    - {name: samples_json, value: '[[5.1, 3.5, 1.4, 0.2], [6.2, 2.9, 4.3, 1.3], [7.7,
+        3.0, 6.1, 2.3]]'}
+  serviceAccountName: pipeline-runner
